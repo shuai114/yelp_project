@@ -1,0 +1,201 @@
+---
+title: "Popular Dishes and Restaurant Recommendation"
+author: "Shuai Wang"
+date: "Saturday, October 03, 2015"
+output: pdf_document
+---
+
+This is a report on my work for task 4 and 5 of the Data Mining Capstone coursera course provided by University of Illinois at Urbana-Champaign. The general goal of tasks 4 and 5 is to leverage recognized dish names to further help people making dining decisions. Specifically, task 4 is to mine popular dishes in a cuisine that are liked by people, and task 5 is to recommend restaurants to people who would like to have a particular dish or a certain type of dishes. This is directly useful to help people choose where to dine.
+
+## Task 4: Mining Popular Dishes Visualization
+
+In this task, I am going to create a visualization showing popularity ranking of the dishes for Yelp Chinese cuisine. There are many ways to measure popularity. The simplest approach can be to simply count how many times a dish is mentioned in all the reviews of restaurants of Chinese cuisine. There are some varieties to this approach. For example, counting how many reviews of restaurants of Chinese cuisine mention the dish, or counting how many restaurants of Chinese cuisine with their reviews mentioning the dish. Those three are actually different approaches.
+
+The first one tends to be influenced much by individual reviews, and one review with many mentions of a particular dish will boost the measured popularity of the dish. So I don't think it is a good popularity measure. The second one measures the popularity among the reviews. The more reviews mentioning a dish, the higher its popularity is. The third one measures the popularity among the restaurants. The more restaurants with their reviews mentioning a dish, the higher its popularity is. I think those latter two approaches just look at the same problem with different perspectives. I will try them out and compare their results to see which one is better. I am also going to improve over those simple approaches by considering ratings or even sentiment analysis of reviews that mention a dish.
+
+To calculate those popularity measures, first, I need to clean the data and get the restaurant IDs, review IDs, reviews, and ratings for the Yelp restaurants of Chinese cuisine. I am also extracting restaurant names here, to facilitate my work in task 5. This extraction is done using simple python codes. For example, to extract restaurant IDs and restaurant names from the business json file for restaurants of Chinese cuisine, the following code is used:
+
+    restaurant_ids = []
+    restaurant_names = []
+    with open (path2buisness, 'r') as f:
+        for line in f.readlines():
+            business_json = json.loads(line)
+            bjc = business_json['categories']
+            if 'Restaurants' in bjc and 'Chinese' in bjc:
+                restaurant_ids.append(business_json['business_id'])
+                restaurant_names.append(business_json['name'])
+
+So you can see the python codes used are pretty simple. Similar codes are used to extract review IDs, reviews, and ratings from the review json file. However, because the review json file does not contain the `categories` field, I need to use a different if clause, `if review_json['business_id'] in restaurant_ids:`, to extract reviews of restaurants of Chinese cuisine.
+
+After extracting those information, I then write them out into text files. It is also done using simple python codes. For example, the following codes write out the restaurant IDs:
+
+    with open ( 'ChineseRIDs.txt', 'w') as f:
+        f.write(u'\n'.join(restaurant_ids).encode('utf-8').strip())
+        
+So the restaurant IDs, restaurant names, review IDs, reviews, and ratings are all written out like this. I write them out into six files separately because it is simple to implement (both business and review json files contain restautant IDs, and I need both of them so I can combine the information from those two sources later). One thing to note here is that one needs some extra care for ratings and reviews while writing them to text files. For ratings, I need transform them into strings, so I use `ratings.append(str(review_json['stars']))`; for reviews, I need remove the carriage return and new line characters, so I use `reviews.append(review_json['text'].replace("\r", " ").replace("\n", " "))`.
+
+I plan to do the popular dish ranking and visualization in `R`, so I need read those six files in `R`. Then I merge them together, retaining only those restaurants with reviews and changing all review texts to lower case.
+
+```{r}
+RestID<-readLines("ChineseRIDs.txt",warn=F)
+RestName<-readLines("ChineseRnames.txt",warn=F)
+restaurant<-data.frame(RestID,RestName,stringsAsFactors=F)
+ReviewID<-readLines("ChineseRevID.txt",warn=F)
+RestID<-readLines("ChineseRestID.txt",warn=F)
+Rating<-readLines("ChineseRatings.txt",warn=F)
+Review<-readLines("ChineseReviews.txt",warn=F)
+reviewdata<-data.frame(ReviewID,RestID,Rating,Review,stringsAsFactors=F)
+reviewdata$Rating<-as.numeric(reviewdata$Rating)
+reviewdata$Review<-tolower(reviewdata$Review)
+reviewdata<-merge(restaurant,reviewdata,by="RestID",all.y=T)
+```
+
+Then I need a dish list, for which the popularity ranking and visualization will be performed. I think it is better to use the list I got from Task 3 for Chinese cuisine, because the dish list generated by ToPMine and SegPhrase should have already been popular somehow. So I take the first 1000 phrases got from ToPMine and the first 1000 phrases got from SegPhrase, and combine them into a text file `ChineseDishes.txt`. Many of the phrases in this dish list are dish names (actually the dish list provided by the course contains many non-dish names, so I think it is OK to have some non-dish names there).
+
+After changing the phrases in my dish list into lower case and removing duplicates, I first calculate the number of reviews of Chinese restaurants mentioning each dish name. Exact matching is used in this process, so reviews mentioning "chicken fried rice" will be counted for both "fried rice" and "chicken fried rice". I think doing like this is reasonable, and the dishes don't have to be mutually exclusive. However, a dish with different expressions might be counted in different entries. But I think, as long as the number of reviews is large enough, the measurement of the most common expression will somehow capture its popularity. Anyway, this popularity ranking is used for guiding people in making dining decisions. It does not need to be strict, and as long as a lot of top ranked dishes are shown, we won't lose the most popular dishes.
+
+```{r,cache=TRUE}
+Dish<-readLines("ChineseDishes.txt")
+Dish<-unique(tolower(Dish))
+NumRev<-sapply(Dish, function(dishname) sum(grepl(dishname,reviewdata$Review,fixed=T)))
+```
+
+Now we remove those redundant dishes that are not mentioned in the reviews, and then sort those dishes by the calculated popularity measure.
+
+```{r}
+dishes<-data.frame(Dish,NumRev,stringsAsFactors=F)
+dishes<-dishes[dishes$NumRev>0,]
+dishes<-dishes[order(dishes$NumRev,decreasing=T),]
+```
+
+To improve the popular dish visualization we are going to draw, we also want to consider ratings of reviews or sentiment analysis. However, after trying sentiment analysis by using the tool provided from this course, I realize that it is not as reliable as the review ratings. The result given by the sentiment analysis for a review may be wrong, but the rating is always correct in representing the sentiment in the review. So I just ignore the sentiment analysis, and use the review ratings to represent how good those dishes are (not how popular they are) in general. This measurement is done by calculating the average ratings of those reviews mentioning each dish name.
+
+```{r,cache=TRUE}
+avestar.Review<-sapply(dishes$Dish, function(dishname)
+    sum(grepl(dishname,reviewdata$Review,fixed=T)*reviewdata$Rating))
+avestar.Review<-avestar.Review/dishes$NumRev
+```
+
+Then we can go ahead and make the visualization, with the bar height representing the number of reviews of Chinese restaurants mentioning each dish name, and the bar color representing the average ratings of those reviews mentioning each dish name. We only visualize the top 100 dishes.
+
+```{r}
+library(ggplot2)
+library(scales)
+dishes$avestar.Review<-avestar.Review
+visdishes<-dishes[1:100,]
+visdishes$Dish<-factor(visdishes$Dish,levels=visdishes$Dish)
+visdishes$Label<-paste(visdishes$NumRev,"-",visdishes$Dish)
+ggplot(data=visdishes, aes(x=Dish, y=NumRev, fill=avestar.Review, width=0.5)) +
+    geom_bar(stat="identity") + coord_cartesian(xlim=c(0,106), ylim=c(0,5100)) +
+	geom_text(data=visdishes, aes(x=Dish,y=NumRev,label=Label),
+              angle=60,hjust=0,vjust=0,size=1.5) +
+	scale_fill_gradientn(colours=c("red","yellow"), 
+                         values=rescale(range(visdishes$avestar.Review))) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(),
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(),
+          axis.text.y=element_blank()) +
+	xlab("Colors correspond to average ratings among reviews - with yellow better than red") +
+	ylab("Number of Occurences Among Reviews")
+```
+
+From the result, you can see that `fried rice` is the top dish. It is reasonable, because `fried rice` is actually a category of many dishes like `chicken fried rice`, `pork fried rice`, `shrimp fried rice` and so on. The second popular dish, `dim sum`, is actually a category of many dishes too. `egg roll` is liked by many Americans, which is known to me, because many Americans around me like it. But I am surprised to see that `orange chicken` is ranked so high. In all, the ranking result looks reasonable to me, and is definitely useful for someone new to Chinese cuisine to find out the popular Chinese dishes among Americans (of course, those dishes are not popular for Chinese people, which can be seen easily by any Chinese like me).
+
+Next we will try the popularity measurement by counting how many restaurants of Chinese cuisine with their reviews mentioning the dish. After getting this measurement, we sort the dishes by it.
+
+```{r,cache=TRUE}
+NumRevRest<-sapply(dishes$Dish, function(dishname)
+    sum(tapply(grepl(dishname,reviewdata$Review,fixed=T),reviewdata$RestID,sum)>0))
+```
+
+```{r}
+dishes$NumRevRest<-NumRevRest
+dishes<-dishes[order(dishes$NumRevRest,decreasing=T),]
+```
+
+This time, we use the average review ratings among Chinese restaurants with their reviews mentioning each dish name (not among reviews, as what is done for the previous visualization) to represent how good a dish is in general. In this process, the average review rating from a restautant for a dish is also got by calculating the average ratings from its reviews mentioning that dish. Because the number of applicable reviews of different restautants for a given dish are not necessarily equal, the average review ratings among restaurants is different from that among reviews.
+
+In order to calculate the average review ratings among restaurants for the dishes, we first generate a restaurant-dish matrix, with each entry representing the average review rating from the corresponding restautant for the corresponding dish.
+
+```{r,cache=TRUE}
+avestar.Rest<-function(dishname){
+dishflag<-grepl(dishname,reviewdata$Review,fixed=T)
+NumRevPerRest<-tapply(dishflag,reviewdata$RestID,sum)
+dishesPerRest<-data.frame(RestID=names(NumRevPerRest),NumRevPerRest,stringsAsFactors=F)
+sumstar.Rest<-tapply(dishflag*reviewdata$Rating,reviewdata$RestID,sum)
+sumstarPerRest<-data.frame(RestID=names(sumstar.Rest),sumstar.Rest,stringsAsFactors=F)
+dishes.Rest<-merge(dishesPerRest,sumstarPerRest,by="RestID")
+ifelse(dishes.Rest$NumRevPerRest==0,0,dishes.Rest$sumstar.Rest/dishes.Rest$NumRevPerRest)
+}
+rdmstars<-sapply(dishes$Dish, avestar.Rest)
+```
+
+Then we go ahead to calculate the average review ratings among restaurants for the dishes.
+
+```{r}
+dishes$avestar.Rest<-apply(rdmstars,2,sum)/apply(rdmstars,2,function(x) sum(x>0))
+```
+
+The visualization is done similarly as before, so I omit the `R` codes here.
+
+```{r,echo=FALSE}
+visdishes<-dishes[1:100,]
+visdishes$Dish<-factor(visdishes$Dish,levels=visdishes$Dish)
+visdishes$Label<-paste(visdishes$NumRevRest,"-",visdishes$Dish)
+ggplot(data=visdishes,aes(x=Dish, y=NumRevRest, fill=avestar.Rest, width=0.5)) +
+    geom_bar(stat="identity") + coord_cartesian(xlim=c(0,106), ylim=c(0,820)) +
+    geom_text(data=visdishes, aes(x=Dish, y=NumRevRest, label=Label), 
+              angle=60, hjust=0, vjust=0, size=1.5) +
+	scale_fill_gradientn(colours = c("red", "yellow"), 
+                         values = rescale(range(visdishes$avestar.Rest))) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(), 
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(), 
+          axis.text.y=element_blank()) +
+	xlab("Colors correspond to average ratings among restaurants - with yellow better than red") +
+	ylab("Number of Occurences Among Restaurants")
+```
+
+The result got here by counting the number of restaurants of Chinese cuisine with their reviews mentioning a dish is different from that got previously by counting the number of reviews of Chinese restaurants mentioning that dish. Some dishes do not change their rankings that much, while some do. For example, in the previous visualization, `fried rice` has `4290` occurences and `dim sum` has `2389` occurences among the reviews, but now they become `746` and `152` respectively among the restaurants. `fried rice` is still the top popular dish, but `dim sum` falls from the 2nd place to the 99th place. It shows that some few restaurants have a lot of reviews mentioning `dim sum`, and it leads to the discrepancy between those two ranking methods.
+
+So which method is better? As I said, they are just from different perspectives. Popularity can be defined in terms of reviews, or restaurants. Some restaurants are very popular and tend to attract a lot of customers, hence will have plenty of reviews, but some restaurants aren't like this. In terms of the dishes offered, popularity should be defined in terms of restaurants; but in terms of the dishes consumed, popularity may be better captured in terms of reviews.
+
+Although only one visualization is required for this task, I draw two because I need analyze the results of different methods as described in the rubric. Furthermore, those visualizations can be adapted to an online recommendation system, because everything can be done automatically without any human effort.
+
+## Task 5: Restaurant Recommendation Visualization
+
+In this task, my goal is to recommend good restaurants to those who would like to try one or more dishes in Chinese cuisine. A simple approach is to rank the restaurants based on their average review ratings among their reviews mentioning the dish, or based on the average of those average review ratings if multiple dishes are chosen. Those ranking scores can be easily calculated from the restaurant-dish matrix got above. Actually, if only one dish is chosen, the ranking scores of those restaurants are just the column corresponding to that dish in that restaurant-dish matrix; and if multiple dishes are chosen, the ranking score of a restautant is just the average of the entries from the row corresponding to the restaurant and the columns corresponding to those chosen dishes in that restaurant-dish matrix.
+
+Here I suppose the dishes chosen are mongolian beef, egg roll, fried rice, and hot and sour soup. Those dishes are taken from the popular dishes shown in the previous visualizations, and I think they might represent a typical lunch. Then I calculate the restaurant ranking scores for them, sort the data by the scores, and get the restaurant names to prepare for the visualization.
+
+```{r}
+chosendishes<-c("mongolian beef","egg roll","fried rice","hot and sour soup")
+dishqueries<-sapply(chosendishes,function(dishname) paste0("^",dishname,"$"))
+chosendishesInd<-sapply(dishqueries,function(dishname) grep(dishname,colnames(rdmstars)))
+subrdmstars<-rdmstars[,chosendishesInd]
+RestRanking<-apply(subrdmstars,1,mean)
+RestRankDF<-data.frame(RestID=names(RestRanking),RestRanking,stringsAsFactors=F)
+RestRankDF<-merge(restaurant,RestRankDF,by="RestID",all.y=T)
+RestRankDF<-RestRankDF[order(RestRankDF$RestRanking,decreasing=T),]
+```
+
+The visualization is done similarly as before, but the bar colors are used for better distinction, and the bars with scores within `0.20` bands are colored the same. One thing to note is that different restaurants (with different restaurant IDs) may have the same names, so I insert index numbers to those restaurant names to make them different (but the labels still use the original restaurant names). We only visualize the top 100 restaurants, and the scores are rounded to two decimal places.
+
+```{r}
+visRest<-RestRankDF[1:100,]
+visRest$Label<-paste(round(visRest$RestRanking,2),"-",visRest$RestName)
+visRest$RestName<-paste(visRest$RestName,1:100)
+visRest$RestName<-factor(visRest$RestName,levels=visRest$RestName)
+visRest$Fillcolor<-floor(visRest$RestRanking*5)
+ggplot(data=visRest,aes(x=RestName, y=RestRanking, fill=factor(Fillcolor), width=0.5)) +
+	geom_bar(stat="identity") + coord_cartesian(xlim=c(0,107), ylim=c(3.7,5)) +
+	geom_text(data=visRest, aes(x=RestName, y=RestRanking, label=Label),
+              angle=60, hjust=0, vjust=0, size=1.5) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(),
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(), 
+          axis.text.y=element_blank()) +
+	ylab("Restaurant Ranking")+xlab("")
+```
+
+This visualization can also be adapted to an online recommendation system, because everything can be done automatically without any human effort.

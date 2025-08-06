@@ -1,0 +1,31 @@
+---
+title: "Topics in Yelp Restaurant Reviews"
+author: "Shuai Wang"
+date: "Sunday, September 13, 2015"
+output: pdf_document
+---
+
+This is the Task1 report for the Data Mining Capstone coursera course given by UIUC. The goal of this task is to explore the Yelp data set to get a sense about what the data look like and their characteristics.
+
+First I need get a sample of the yelp restaurant reviews before doing any exploration. But I find out that the python program "py27_processYelpRestaurants.py" given by this course does a biased sampling, because it first get the restaurant reviews for each categories, combine the restaurants from different categories, and then does the sampling from this combined pool. However, in the first step, a restaurant may be duplicated in different categories, because it may have more than two categories. Hence the combined pool contains duplicated reviews and the sampling is biased. So I edit this program, use cities instead of categories to form the sampling pool, and then get an unbiased yelp restaurant review sample. Due to memory limit of my computer, I use 100000 as the sample size.
+
+Then I apply the LDA topic model for this yelp restaurant review sample by using the given python program "py27_ldaTopicModeling.py". I have tried 10, 20, and 100 as the number of topics and leave others as default. The result got for 10 topics is given in Appendix A. The topics are generated quite well. For example, topic0 is about Italian cuisine, topic1 is about bar, and topic2 is about drinks and deserts. When you have more topics, the topics will be splitted, and you will have more granuality. Part of the LDA topic model result for 100 topics is given in Appendix B. Those visualizations are got by regarding the same words in different topics different. However, we may want to regard them as the same. The result of this approach for 10 topics is given in Appendix C. Comparing to the approach in Appendix A and B, the visualization in Appendix C can show the links between the same words in different topics, but the plot looks more messy.
+
+Then I apply the LDA topic model and compare the high rating (4 or 5 stars) reviews with low rating reviews (no more than 3 stars) to those restaurants with categories "Dim Sum", "Cantonese", "Szechuan", "Chinese", "Shanghainese", or "Taiwanese", as those are the only pure Chinese cuisine categories. I apply the LDA topic model using the same number of topics (5 and 4 respectively) separately for either group and combine their result for visualization. Their comparison result using the LDA topic model for 5 and 4 topics are given in Appendix D and E respectively, where the differences between the two groups are highlighted in yellow. As you can see, the comparison using 4 topic model loses important words like "cockroaches", comparing to that using 5 topic model. So using more topic is more informative.
+
+I use the software Gephi to do the visualization. Extra transformation of the data to gml file is performed to improve the visualization, as this format allows both the partition of the nodes and the weighting of the edges. Extra effort is made to explore all kinds of layouts and adjust the nodes to make the visulizations beatifully designed.
+
+## Appendix A
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_10.png)
+
+## Appendix B
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_100.png)
+
+## Appendix C
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_10_uniquewords.png)
+
+## Appendix D
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_5_chinese.png)
+
+## Appendix E
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_4_chinese.png)

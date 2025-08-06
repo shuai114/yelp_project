@@ -1,0 +1,602 @@
+---
+title: "Data Mining Capstone Final Report"
+author: "Shuai Wang"
+date: "Wednesday, October 14, 2015"
+output: pdf_document
+---
+
+## Summary of Project Activities
+
+After six week's work, it finally comes to the time to summarize all that I have accomplished and learned in the Data Mining Capstone coursera course given by University of Illinois at Urbana-Champaign. It turns out that this course is very fruitful for us learners.
+
+The design of the course simulates what a data miner would do in a real job. The simulated job has a project to analyze and mine a large Yelp review data set to discover useful knowledge to help people make decisions in dining. What knowledge do people need for dining decisions? For people who want to explore new cuisines or new dishes, they might first want to have an overview of all cuisines available and find the cuisines they are interested to try. Then for the chosen cuisines, they can find out the popular dishes, the tasty dishes, and the best restaurants offering them, along with the hygiene statuses of those restaurants. Those  enable people to make data-driven decisions in dining.
+
+Thus we as data miners, will need give that information to people. In order to do it, we need first explore the Yelp data set to understand what people have said in those reviews. So that is task 1.
+
+### Task 1: Exploration of Data Set
+
+In this task, we will randomly sample the restaurant reviews, extract the topics from them, and then show the results by visualizations.
+
+At first, I find out that the python program "py27_processYelpRestaurants.py" given by this course does a biased sampling, because it first get the restaurant reviews for each category, combine the restaurants from different categories, and then does the sampling from this combined pool. So a restaurant may be duplicated in different categories, because one restaurant may have more than two categories. In the end, the combined pool might contain duplicated reviews and the sampling is biased. So I edit this program, use cities instead of categories to form the sampling pool, and then get an unbiased yelp restaurant review sample. Due to memory limit of my computer, I use 100,000 as the sample size.
+
+Then I apply the LDA topic model for this yelp restaurant review sample by using the given python program "py27_ldaTopicModeling.py". I have tried 10, 20, and 100 as the number of topics and leave others as default. Then I write a R program to convert the output files to gml files, and use the software Gephi to do the visualizations.
+
+In the visualizations, each topic is represented by its word distribution (only the 15 words with the most weights are shown). Different color designates different topic, and the thickness of a line connecting a word to its topic designates its corresponding weight. See the figure below for the result got for 10 topics.
+
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_10.png)
+
+So We can see that topic0 might be about Italian cuisine, topic1 about bar, topic2 about drinks and deserts, topic3 about vietnamese cuisine, and so on. Some topics do not mainly talk about food, like topic 4, it is about feeling, and topic9 is about service and timeliness. Some words might appear in more than one topics, like "pizza", "great", "place", "good". They can be considered as background words. The topic splitting might not be perfect, but you can see that the reviews mainly talk about foods, drinks, services, and feelings, and the cuisines are not equal. Some cuisines are talked about often, while others are not.
+
+For different number of topics, we basically get different granularities of the sample review contents. The LDA topic model result for 100 topics is shown below.
+
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_100.png)
+
+This visualization only shows six topics, because 100 topics are too much to be shown. Now we are looking at the review contents using a magnifying glass. You can see that topic39 is mainly about the Tempe City, and topic45 might be about Mediterranean cuisine. Sometimes it might be hard to figure out what a topic is.
+
+Those visualizations are got by regarding the same words in different topics different. However, we might want to regard them as the same. Comparing the result of this approach for 10 topics to that of the previous corresponding approach, the new visualization (see below) can now show the links between the same words in different topics, but the plot looks more messy. Because the shared words are usually very common and can be considered as background words, I don't think this approach is as good as the previous one.
+
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_10_uniquewords.png)
+
+Then I apply the LDA topic model and compare the high rating (4 or 5 stars) reviews with low rating reviews (no more than 3 stars) to those restaurants with categories "Dim Sum", "Cantonese", "Szechuan", "Chinese", "Shanghainese", or "Taiwanese", as those are the only pure Chinese cuisine categories in these reviews. First I use 5 as the number of topics for both positive and negative reviews, and the visualization of them combined is shown below.
+
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_5_chinese.png)
+
+In this visualization, red lines represent topics from positive reviews, blue lines represent topics from negative reviews, and the line thickness represents the corresponding weight of a word in its topic. For similar words between positive and negative reviews, pink dots are used, and they shrink towards their topics, while for different words between those two kinds of reviews, yellow dots are used, and they do not shrink. So you can clearly see that the similar words between positive and negative reviews are general words for Chinese cuisine, like "good", "place", "chinese", "dim", "sum", while different words between those two kinds of reviews might capture some useful information, like "pei", "wei", "panda", "snoh", and "iron" in positive reviews, and "advertising", "remodel", "cockroaches", "ling" and "ick" in negative reviews. So you might guess that some Chinese restaurants, maybe Pei Wei Asian Diner and Panda Express, are doing a good job and tend to get many positive reviews, and some Chinese dishes, like shaved snoh ice, are favored by many people, while some Chinese restaurants have a very bad hygiene status and tend to get negative reviews, or rely on advertising and remodel to offset some reasons leading to negative reviews.
+
+However, if a different number of topics is used, one might get a slightly different conclusion. It might be partly due to a different number of topics, and partly due to the randomness of the LDA algorithm. Look at the following figure, which uses 4 topics instead of 5 and all other settings are the same. You can find the words "pei", "wei" appear in both positive and negative reviews, and you won't find "panda", "advertising", "remodel", and "cockroaches" any more. But you can find "jade", "snoh", "iron" in the positive reviews, and "inexpensive", "bad", "rude" in the negative reviews. So you still get some information for the differences. It seems that the word distribution between topics with positive reviews and those with negative reviews do differ, but we cannot figure it out exactly just by the first 15 most weighted words.
+
+![alt text](C:\Users\Wei\Documents\DSJHU\yelp_dataset\Task1\sample_topics_4_chinese.png)
+
+### Task 2: Cuisine Clustering and Map Construction
+
+After exploring the review data, we now proceed to get an overview of the cuisines in the reviews. Each cuisine will be represented by all its reviews, and this overview will show the similarities of those cuisines based on the similarities of their corresponding text representations. Due to the large number of cuisines contained in the reviews, we will only visualize this cuisine map for 30 sampled cuisines. So all the algorithms in this task are applied to all the reviews of the 30 sampled cuisines, except in one case where only sample reviews of the 30 sampled cuisines are used (I will explicitly say so in that case when we encounter it).
+
+The approach I start with for this task does not use the LDA topic modeling, nor the IDf weighting, and it just directly applies cosine similarity on the feature vectors of the cuisine text representations. As in the given python program `py27_processYelpRestaurants.py`, the cuisine text representation is given by unigrams, and I will use this representation throughout this task. The result generated under this initial simple approach is shown below.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_noIDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_noIDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+library(ggplot2)
+library(reshape2)
+library(scales)
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", 
+               "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+This visualization shows the similarity matrix, with every cell corresponding to the similarity between two cuisines. The color density of each cell reflects the similarity, with a higher density for a higher similarity. Different colors are used per six columns for better distinction, and they do not carry any additional information here.
+
+The visualization shows that Chinese cuisine is pretty much similar to cuisines like Vietnamese, Specialty Food, Thai, Vegetarian, Japanese, Asian Fusion, Dim Sum, and Gluten-Free. From my personal experience (I am a Chinese), I know cuisines in Chinese, Vietnamese, Thai, Japanese, Asian Fusion, and Dim Sum are pretty close. Especially, Dim Sum is just one kind of Chinese cuisine. It is interesting for me to find Chinese cuisine is similar to Specialty Food, Vegetarian, and Gluten-Free. I did not realize it.
+
+The cuisine map also shows that Kosher is similar to Middle Eastern and Vegetarian, Japanese is similar to Specialty Food, Asian Fusion, Dim Sum, Chinese, and Gluten-Free, Vegetarian is similar to Diners, Specialty Food, Tex-Mex, Thai, Middle Eastern, Pakistan, and Gluten-Free, Belgian is similar to French, Thai is similar to Vietnamese, Specialty Food, Vegetarian, Japanese, Asian Fusion, Dim Sum, Chinese, and Gluten-Free. Most of them make a lot of sense.
+
+Now I am going to improve the cuisine map by varying the text representation. First I will try using the IDF weighting, and all other settings are the same as in the initial approach. The new result becomes the following.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_IDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_IDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+Now this visualization pretty much shows the same similarity relation as in the previous visualizaiton without IDF weighting. However, many cells with low color density become less dense in colors, especially for cells related to Diners, Specialty Food, Vegetarian, and Cheesesteaks. Those cells with high color density almost have no changes. It seems that many similarities in the case without IDF weighting come from popular words or phrases shared by the corresponding cuisines. After taking account of the popularity of the words used, the similarites got are no longer greatly impacted by the high frequency of popular words. One can also suspect that popular words might occur more likely in general cuisine categories like what we have discovered here: Diners, Specialty Food, Vegetarian, and Cheesesteaks. From this analysis, we can see that using IDF weighting is better than not using it for our problem, because it can lessen the effect from popular words or phrases, and we will keep it in our exploration.
+
+Next I try to further improve the cuisine map by applying the LDA topic model in addition to using IDF weighting.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_LDA.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_LDA.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+The cuisine map is greatly different from the previous two. Many cells with low density now become much densier, and some cells with high density now become less dense. Take a look at Chinese cuisine again. It is highly similar to Vietnamese, Diners, Specialty Food, French, Vegetarian, Japanese, Asian Fusion, Dim Sum, and Gluten-Free. It is surprised to see Chinese is similar to Diners and French. Maybe it is true, but in what sense? It depends on the perspective with which you look at the problem, I think.
+
+There are many other new and high similarities emerged, for example, the similarity between Asian Fusion and Canadian (New), and the similarities between Vegetarian and Vietnamese, French, Kosher. And it also shows that Belguim is not similar to anything else. I don't have enough knowledge to decide if they make any sense, but I think probably they are much like the relations between Chinese and Diners / French. As we know, the similarties in this case are calculated using cosine similarity on the topic weights for all the topics generated from the LDA topic modeling, so the similarities reflect the similarities when considering all the topics generated as a whole. But those similarities may not be what we want. They can tell us some two cuisines are similar, but we need to know in what sense they are similar, and this perspective should not change from one pair of cuisines to another.
+
+Therefore, to further improve the cuisine map, we need calculate the similarities based on the topic or topics we choose. This topic choice should be based on our purpose of constructing the cuisine map. Therefore, we need thoroughly analyze the results got from topic modeling, choose the topics we want, and then construct the cuisine map based on our choice. Due to time limit, I do not go further from here at this point. But I may investigate it in the future.
+
+Because the approach using topic modeling is incomplete, we won't use it in our further exploration.
+
+The previous cuisine maps are got by concatenating all reviews before computing the similarities. Now I am going to vary this approach by first computing the similarities between individual reviews and then aggregating those similarities values. I will choose the average link as the aggregation algorithm, i.e., averaging the similarities between reviews in two cuisines. This approach is implemented with IDF weighting but without topic modeling, because it is the best model we have up to now. But there are more than 940,000 reviews in total for the sampled 30 cuisines and it may take years to calculate the similarity matrix, so I further sample reviews from each cuisine before calculating the similarities between individual reviews. The smallest number of reviews among all 30 sampled cuisines is 334, so I sampled 334 reviews from each cuisine, and used 10,020 reviews in total in my similarity computation. The result got is as follows.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_aggreg.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_aggreg.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+This visualization changes dramatically from the previous ones. We have much more cells with higher density, and the similarity matrix is not even symmetric. The reason for the non-symmetry is due to the normalization step after similarity calculation. We normalize the similarities so that the similarity of a cuisine with itself is one. But the average of the similarities between reviews from the same cuisine is not necessarily one. If one follows each row or column, one may find that the density patterns got for the same cuisine are different. It is also due to the normalization step. But I don't think we should remove the normalization step, because the similarity of one cuisine with itself should be one, not some number between zero and one.
+
+What about using single link instead of average link for the aggregation? I don't think it is a good option either. Single link aggregation uses the similarity of the closest pair of reviews as the similarity of the two cuisines under consideration, so the similarity of one cuisine with itself will be one. But single link aggregation tends to produce loose clusters, and the similarities got will be high in general, thus it becomes hard to distinguish between those similarities. It is also sensitive to ourliers, so the performance is unstable. I don't think it is appropriate for our need here.
+
+Therefore, among the three improvements done so far, the version with IDF weighting but without topic modeling is the best. So I will proceed with it to incorporate clustering in our cuisine map.
+
+The first clustering algorithm I try is the spectral clustering. Below is the visualization got for the clustered similarity matrix using 7 clusters.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_IDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_IDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# incorporate the clustering result
+cluslabel <- read.table("Spec_clustering_IDF_7.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink")
+    #,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+In the above visualization, I group the cuisines by clusters for both row and column, and color different cluster columns differently. The color density still reflects the similarity, with higher density for bigger similarity. Cuisines of Gluten-Free, Chinese, Dim Sum, Asian Fusion, Japanese, Thai, and Vietnamese are clustered together, which is what I have experienced in my life except Gluten-Free (I am not familiar with this category); Specialty Food alone is in one cluster, which makes sense becase Specialty Food is a general cuisine category and is similar to many cuisines; Vegetarian alone is in one cluster, which makes sense too due to the same reason as Specialty Food; Canadian (New) and Scandinavian are in one cluster, which I do not have any experience to judge; Middle Eastern and Kosher are in one cluster, which makes sense to me; Belgian and French are in one cluster, which makes sense to me because they are geographically close to each other; and everything else are in the rest cluster, which makes sense to me too, because they basically have no much relation to each other. This result also conforms to what we observed before from the visualization of the similarity matrix using IDF weighting but without topic modeling.
+ 
+Now let us try using 9 clusters and see what happens.
+
+```{r,echo=FALSE}
+# incorporate the clustering result
+cluslabel <- read.table("Spec_clustering_IDF_9.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink"
+    ,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+So you can see that Vegetarian, Pakistani, Gluten-Free are clustered together; Diners, Tex-Mex, Arts & Entertainment, Local Flavor are clustered together; Vietnamese, Thai, and Chinese are clustered together; Japanese, Asian Fusion, and Dim Sum are clustered together; Specialty Food alone is in one cluster; Middle Eastern and Kosher are in one cluster; French and Belgium are in one cluster; Scandinavian and Canadian are in one cluster; and everything else is in one cluster. It looks similar to what we observed when using 7 clusters, but now Chinese and Dim Sum are in different clusters, which is unacceptable to me. Gluten-Free, Pakistan, and Vegetarian are clusted together, which seems weired to me too. So it seems that using too more clusters will lower the quality of the clustered cuisine map.
+
+Now let us try the affinity propagation clustering algorithm. This algorithm does not have number of clusters as its parameter, so I do not need to vary it to explore other choices. For our similarity matrix here, this algorithm produced 7 clusters automatically.
+
+```{r,echo=FALSE}
+# incorporate the clustering result
+cluslabel <- read.table("AF_clustering_IDF.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink")
+    #,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+Now Vietnamese, Specialty Food, Meat Shops, Chocolatiers & Shops, Tex-Mex, Seafood Markets, Salvadoran are clustered together; French, Belgiun, Cheesesteaks are clustered together; Japanese, Asian Fusion, Dim Sum, Chinese, Gluten-Free are clustered together; Amusement Parks alone is in one cluster; Bistros, Champagne Bars, Scottish are clustered together; Canadian (New) and Scandinavian are clustered together; everything else is clustered together, including Thai, Middle Eastern, Vegetarian, Ice Cream & Frozen Yogurt, Kosher, Pakistan, which looks weired to me.
+
+Therefore, the best clustered cuisine map so far is the one using spectral clustering with 7 clusters.
+
+### Task 3: Dish Recognition
+
+Now after looking at the cuisine map, diners might be interested in exploring some new cuisines there, so they need further guidance on what to eat. Thus we need to mine the yelp data set to discover the common or popular dishes of a particular cuisine. I choose Chinese for this task, because I am a Chinese.
+
+I am given a list of candidate Chinese dish names, which are all frequent and automatically generated by the auto-labeling process of SegPhrase. Because some of the labels in the list might be wrong, I need to refine the label list in the first place. So in the list, I remove the false positive non-dish name phrases, change the false negative dish name phrases to positive labels, and sometimes make some modifications (e.g., "sweet and sour sauce" with a positive label is changed to "sweet and sour chicken" with a positive label).
+
+Then I begin to add some new annotated phrases in the same format. I go to the following wiki pages: <https://en.wikipedia.org/wiki/List_of_Chinese_dishes>, <https://en.wikipedia.org/wiki/List_of_Chinese_desserts>, <https://en.wikipedia.org/wiki/List_of_Chinese_soups>, and add all the Chinese dishes listed in them with positive labels. Actually, one can find more lists than those three, but I just want to get a bigger training set for SegPhrase, not trying to use it as the final dish list.
+
+Now I am going to expand the list by applying data mining techniques on all the yelp reviews with category "Chinese" and "Restaurants". First I try ToPMine. ToPMine has many parameters, and I just keep the default in the first run, except setting gibbsSamplingIterations to be 1000 (I think the more iteration the better) and changing the path of the inputFile. The input file contains all the yelp reviews with category "Chinese" and "Restaurants". 
+
+After running TopMine, we get many output files. The file "topicalPhrases.txt" is an empty file; the file "topPhrases.txt" contains the phrases with high frequency, but they are not necessarily constrained to dish names; the file "corpus.txt" contains the extracted phrases, listed according to the order of their documents in the input file; and the file "topics.txt" contains the topic numbers, with one-to-one correspondence to the extracted phrases in "corpus.txt". There are five other output text files, named from 0 to 4 (as the default number of topics is 5), which contain the high frequent phrases for the corresponding topics generated. Those five files might contain the dish names we need, because basically our goal in this task is to find the phrases (high frequent phrases are better) with the topic of dish names.
+
+So I just proceed to open those five text files, and find both "1.txt" and "4.txt" contain some dish names, but dish names are rare in the other three files. It appears that the number of topics should be less than 5. Then I change the number of topics to be 4 and run TopMine again. This time only "3.txt" contains many dish names, but dish names are rare in the other three text files. This file contains about 3000 phrases, and many of them are Chinese dish names.
+
+The next one I try is SegPhrase. The goal of this tool is to generate quality phrases, not quality phrases of some topic, as what ToPMine does. However, different from ToPMine, SegPhrase needs a training set to work. The training set is used in estimating phrase quality, which is integrated with phrasal segmentation to extract quality phrases. Statistical features are used to make the extracted phrases conform to the training set in terms of concordance and informativeness. 
+
+Do extracted phrases with similar concordance and informativeness to dish names have higher probability to be dish names? Let us try SegPhrase on all the yelp reviews with category "Chinese" and "Restaurants" using the dish label list manually refined and annotated before as the training set, and see what happens. 
+
+To run SegPhrase, first I need edit the "train.sh" file to set the parameters. The value of `RAW_TEXT` is changed to the path of the Chinese cuisine review file, `AUTO_LABEL` is set to 0, the value of `DATA_LABEL` is specified as the path to the dish label list manually refined and annotated before, `WORDNET_NOUN` and `NEED_UNIGRAM` are left to be zeros, and all other parameters are left as default. Then I build and run SegPhrase.
+
+There are many files outputted from SegPhrase, but what we need is the high quality phrase ranking list, which is saved as "salient.csv" in the results folder. I feel very happy when I open it, because phrases with higher ranking scores tend to be dish names. So it appears that the popularity of the words used in dish names and the composition rules for forming dish names from individual words might be different from those for non-dish names, and by imposing conformity of concordance and informativeness between the training phrases and the extracted phrases we can expand our list of dish names.
+
+Now we have quality dish names from three sources: the dish label list manually refined and annotated, the phrases got from ToPMine, and the phrases got from SegPhrase. There are over 3000 phrases from the former two sources, and more than 40,000 phrases from the last source. So I include all phrases from the former two sources, fill them to 10,000 with the top phrases from the last source, and then submit those quality Chinese dish names for grading. It turns out this final dish list gets a score of 12 out of 10, so those quality Chinese dish names are really of high quality.
+
+Looking at the final dish list, many phrases are valid Chinese dish names, possibly thousands of them. However, the final dish list contains a lot of other phrases. Some are variant dish names (slang dish names, I think), for example, "General Chicken", it should be "General Tso's Chicken". Some are approximate dish names, for example, "meat and veggies", it is not a dish name, but just a combination of two dish ingredients. Some are just related, for example, "tasted fresh". There are also some valid dish names, which are dish names from other cuisines, for example, "chicken salad", it may belong to American cuisine, I think. In all, the results generated make some sense, although not perfect.
+
+### Task 4: Popular Dishes
+
+Once we have recognized the dish names for the cuisine chosen by a diner, we can proceed to mine and report popular dishes for that cuisine.
+
+In this task, I am going to create a visualization showing popularity ranking of the dishes for Yelp Chinese cuisine. There are many ways to measure popularity, but I think a simpler measure is better, because people can easily understand it and then use it as a guide for dining decisions. For complicated measures, people may feel mysterious, and the usefulness of such measures will be degraded.
+
+Thus I will take a simple approach to simply count how many times a dish is mentioned in all the reviews of restaurants of Chinese cuisine. There are some varieties to this approach. For example, counting how many reviews of restaurants of Chinese cuisine mention the dish, or counting how many restaurants of Chinese cuisine with their reviews mentioning the dish. Those three are actually different approaches.
+
+The first one tends to be influenced much by individual reviews, and one review with many mentions of a particular dish will boost the measured popularity of the dish. So I don't think it is a good popularity measure. The second one measures the popularity among the reviews. The more reviews mentioning a dish, the higher its popularity is. The third one measures the popularity among the restaurants. The more restaurants with their reviews mentioning a dish, the higher its popularity is. I think those latter two approaches just look at the same problem with different perspectives. I will try them out and compare their results to see which one is better. I am also going to improve over those simple approaches by considering ratings or even sentiment analysis of reviews that mention a dish. The data used in this task is all the yelp reviews with category "Chinese" and "Restaurants".
+
+```{r,echo=FALSE}
+RestID<-readLines("ChineseRIDs.txt",warn=F)
+RestName<-readLines("ChineseRnames.txt",warn=F)
+Cities<-readLines("ChineseRCities.txt",warn=F)
+States<-readLines("ChineseRStates.txt",warn=F)
+restaurant<-data.frame(RestID,RestName,Cities,States,stringsAsFactors=F)
+ReviewID<-readLines("ChineseRevID.txt",warn=F)
+UserID<-readLines("ChineseUserID.txt",warn=F)
+RestID<-readLines("ChineseRestID.txt",warn=F)
+Rating<-readLines("ChineseRatings.txt",warn=F)
+Review<-readLines("ChineseReviews.txt",warn=F)
+reviewdata<-data.frame(ReviewID,UserID,RestID,Rating,Review,stringsAsFactors=F)
+reviewdata$Rating<-as.numeric(reviewdata$Rating)
+reviewdata$Review<-tolower(reviewdata$Review)
+reviewdata<-merge(restaurant,reviewdata,by="RestID",all.y=T)
+```
+
+Then I need a dish list, for which the popularity ranking and visualization will be performed. I think it is better to use the list I got from Task 3 for Chinese cuisine, because the dish list generated by ToPMine and SegPhrase should have already been popular somehow. So I take the first 1000 phrases got from ToPMine and the first 1000 phrases got from SegPhrase, combine them, convert them to lower case, and remove duplicates. Many of the phrases in this dish list are dish names (actually the dish list provided by the course contains many non-dish names, so I think it is OK to have some non-dish names there).
+
+I first calculate the number of reviews of Chinese restaurants mentioning each dish name. Exact matching is used in this process, so reviews mentioning "chicken fried rice" will be counted for both "fried rice" and "chicken fried rice". I think doing like this is reasonable, and the dishes don't have to be mutually exclusive. However, a dish with different expressions might be counted in different entries. But I think, as long as the number of reviews is large enough, the measurement of the most common expression will somehow capture its popularity. Anyway, this popularity ranking is used for guiding people in making dining decisions. It does not need to be strict, and as long as a lot of top ranked dishes are shown, we won't lose the most popular dishes.
+
+```{r,cache=TRUE,echo=FALSE}
+Dish<-readLines("ChineseDishes.txt")
+Dish<-unique(tolower(Dish))
+NumRev<-sapply(Dish, function(dishname) sum(grepl(dishname,reviewdata$Review,fixed=T)))
+```
+
+Then we remove those redundant dishes that are not mentioned in the reviews, and sort the remaining dishes by the calculated popularity measure.
+
+```{r,echo=FALSE}
+dishes<-data.frame(Dish,NumRev,stringsAsFactors=F)
+dishes<-dishes[dishes$NumRev>0,]
+dishes<-dishes[order(dishes$NumRev,decreasing=T),]
+```
+
+To improve the popular dish visualization we are going to draw, we also want to consider ratings of reviews or sentiment analysis. However, after trying sentiment analysis by using the tool provided from this course, I realize that it is not as reliable as the review ratings. The result given by the sentiment analysis for a review may be wrong, but the rating is always correct in representing the sentiment in the review. So I just ignore the sentiment analysis, and use the review ratings to represent how good those dishes are (not how popular they are) in general. This measurement is done by calculating the average ratings of those reviews mentioning each dish name.
+
+```{r,cache=TRUE,echo=FALSE}
+avestar.Review<-sapply(dishes$Dish, function(dishname)
+    sum(grepl(dishname,reviewdata$Review,fixed=T)*reviewdata$Rating))
+avestar.Review<-avestar.Review/dishes$NumRev
+```
+
+Then we can go ahead and make the visualization, with the bar height representing the number of reviews of Chinese restaurants mentioning each dish name, and the bar color representing the average ratings of those reviews mentioning each dish name. We only visualize the top 50 dishes.
+
+```{r,echo=FALSE}
+library(ggplot2)
+library(scales)
+dishes$avestar.Review<-avestar.Review
+visdishes<-dishes[1:50,]
+visdishes$Dish<-factor(visdishes$Dish,levels=visdishes$Dish)
+visdishes$Label<-paste(visdishes$NumRev,"-",visdishes$Dish)
+ggplot(data=visdishes, aes(x=Dish, y=NumRev, fill=avestar.Review, width=0.5)) +
+    geom_bar(stat="identity") + coord_cartesian(xlim=c(0,55), ylim=c(0,5100)) +
+    geom_text(data=visdishes, aes(x=Dish,y=NumRev,label=Label),
+              angle=60,hjust=0,vjust=0,size=2) +
+	scale_fill_gradientn(colours=c("red","yellow"), 
+                         values=rescale(range(visdishes$avestar.Review))) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(),
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(),
+          axis.text.y=element_blank()) +
+	xlab("Colors correspond to average ratings among reviews - with yellow better than red") +
+	ylab("Number of Occurences Among Reviews")
+```
+
+From the result, you can see that `fried rice` is the top dish. It is reasonable, because `fried rice` is actually a category of many dishes like `chicken fried rice`, `pork fried rice`, `shrimp fried rice` and so on. The second popular dish, `dim sum`, is actually a category of many dishes too. `egg roll` is liked by many Americans, which is known to me, because many Americans around me like it. But I am surprised to see that `orange chicken` is ranked so high. In all, the ranking result looks reasonable to me, and is definitely useful for someone new to Chinese cuisine to find out the popular Chinese dishes among Americans (of course, those dishes are not popular for Chinese people, which can be seen easily by any Chinese like me).
+
+Next we will try the popularity measurement by counting how many restaurants of Chinese cuisine with their reviews mentioning the dish. After getting this measurement, we sort the dishes by it.
+
+```{r,cache=TRUE,echo=FALSE}
+NumRevRest<-sapply(dishes$Dish, function(dishname)
+    sum(tapply(grepl(dishname,reviewdata$Review,fixed=T),reviewdata$RestID,sum)>0))
+```
+
+```{r,echo=FALSE}
+dishes$NumRevRest<-NumRevRest
+dishes<-dishes[order(dishes$NumRevRest,decreasing=T),]
+```
+
+This time, we use the average review ratings among Chinese restaurants with their reviews mentioning each dish name (not among reviews, as what is done for the previous visualization) to represent how good a dish is in general. In this process, the average review rating from a restautant for a dish is also got by calculating the average ratings from its reviews mentioning that dish. Because the number of applicable reviews of different restautants for a given dish are not necessarily equal, the average review ratings among restaurants is different from that among reviews.
+
+In order to calculate the average review ratings among restaurants for the dishes, we first generate a restaurant-dish matrix, with each entry representing the average review rating from the corresponding restautant for the corresponding dish. Then we go ahead to calculate the average review ratings among restaurants for the dishes. The visualization now becomes the following.
+
+```{r,cache=TRUE,echo=FALSE}
+avestar.Rest<-function(dishname){
+dishflag<-grepl(dishname,reviewdata$Review,fixed=T)
+NumRevPerRest<-tapply(dishflag,reviewdata$RestID,sum)
+dishesPerRest<-data.frame(RestID=names(NumRevPerRest),NumRevPerRest,stringsAsFactors=F)
+sumstar.Rest<-tapply(dishflag*reviewdata$Rating,reviewdata$RestID,sum)
+sumstarPerRest<-data.frame(RestID=names(sumstar.Rest),sumstar.Rest,stringsAsFactors=F)
+dishes.Rest<-merge(dishesPerRest,sumstarPerRest,by="RestID")
+ifelse(dishes.Rest$NumRevPerRest==0,0,dishes.Rest$sumstar.Rest/dishes.Rest$NumRevPerRest)
+}
+rdmstars<-sapply(dishes$Dish, avestar.Rest)
+```
+
+```{r,echo=FALSE}
+dishes$avestar.Rest<-apply(rdmstars,2,sum)/apply(rdmstars,2,function(x) sum(x>0))
+```
+
+```{r,echo=FALSE}
+visdishes<-dishes[1:50,]
+visdishes$Dish<-factor(visdishes$Dish,levels=visdishes$Dish)
+visdishes$Label<-paste(visdishes$NumRevRest,"-",visdishes$Dish)
+ggplot(data=visdishes,aes(x=Dish, y=NumRevRest, fill=avestar.Rest, width=0.5)) +
+    geom_bar(stat="identity") + coord_cartesian(xlim=c(0,55), ylim=c(0,860)) +
+    geom_text(data=visdishes, aes(x=Dish, y=NumRevRest, label=Label), 
+              angle=60, hjust=0, vjust=0, size=2) +
+	scale_fill_gradientn(colours = c("red", "yellow"), 
+                         values = rescale(range(visdishes$avestar.Rest))) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(), 
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(), 
+          axis.text.y=element_blank()) +
+	xlab("Colors correspond to average ratings among restaurants - with yellow better than red") +
+	ylab("Number of Occurences Among Restaurants")
+```
+
+The result got here by counting the number of restaurants of Chinese cuisine with their reviews mentioning a dish is different from that got previously by counting the number of reviews of Chinese restaurants mentioning that dish. Some dishes do not change their rankings that much, while some do. For example, in the previous visualization, `fried rice` has `4290` occurences and `dim sum` has `2389` occurences among the reviews, but now among the restaurants `fried rice` become `746` and is still the top popular dish, but `dim sum` falls out of the top 50 and its count should be no more than `206`. It shows that some few restaurants have a lot of reviews mentioning `dim sum`, and it leads to the discrepancy between those two ranking methods.
+
+So which method is better? As I said, they are just from different perspectives. Popularity can be defined in terms of reviews, or restaurants. Some restaurants are very popular and tend to attract a lot of customers, hence will have plenty of reviews, but some restaurants aren't like this. In terms of the dishes offered, popularity should be defined in terms of restaurants; but in terms of the dishes consumed, popularity may be better captured in terms of reviews.
+
+### Task 5: Restaurant Recommendation
+
+After the ranking of the popularity of dishes with their ratings shown as colors, diners might have decided what to eat. Now they will want to know where to eat. So this task is to recommend good restaurants to those who would like to try one or more dishes in the their interested cuisine. I am still doing the task for the Chinese cuisine, and the data used in this task is again all the yelp reviews with category "Chinese" and "Restaurants".
+
+As what I expressed before, mysterious scoring tends to confuse people, and a simpler measure makes people easier to understand and will enable better usage for dining decisions. So I will still take a simple approach to rank the restaurants. This ranking of the restaurants is based on their average review ratings among their reviews mentioning the dish, or based on the average of those average review ratings if multiple dishes are chosen. Those ranking scores can be easily calculated from the restaurant-dish matrix got above. Actually, if only one dish is chosen, the ranking scores of those restaurants are just the column corresponding to that dish in that restaurant-dish matrix; and if multiple dishes are chosen, the ranking score of a restautant is just the average of the entries from the row corresponding to the restaurant and the columns corresponding to those chosen dishes in that restaurant-dish matrix.
+
+Suppose the dishes chosen by somebody are mongolian beef, egg roll, fried rice, and hot and sour soup. Those dishes are taken from the popular dishes shown in the previous visualizations, and I think they might represent a typical lunch. Then I calculate the restaurant ranking scores for them, sort the data by the scores, get the restaurant names, and then visualize the top 50 restaurants, with the scores rounded to two decimal places.
+
+```{r,echo=FALSE}
+chosendishes<-c("mongolian beef","egg roll","fried rice","hot and sour soup")
+dishqueries<-sapply(chosendishes,function(dishname) paste0("^",dishname,"$"))
+chosendishesInd<-sapply(dishqueries,function(dishname) grep(dishname,colnames(rdmstars)))
+subrdmstars<-rdmstars[,chosendishesInd]
+RestRanking<-apply(subrdmstars,1,mean)
+RestRankDF<-data.frame(RestID=names(RestRanking),RestRanking,stringsAsFactors=F)
+RestRankDF<-merge(restaurant,RestRankDF,by="RestID",all.y=T)
+RestRankDF<-RestRankDF[order(RestRankDF$RestRanking,decreasing=T),]
+```
+
+```{r,echo=FALSE}
+visRest<-RestRankDF[1:50,]
+visRest$Label<-paste(round(visRest$RestRanking,2),"-",visRest$RestName)
+visRest$RestName<-paste(visRest$RestName,1:50)
+visRest$RestName<-factor(visRest$RestName,levels=visRest$RestName)
+visRest$Fillcolor<-floor(visRest$RestRanking*5)
+ggplot(data=visRest,aes(x=RestName, y=RestRanking, fill=factor(Fillcolor), width=0.5)) +
+	geom_bar(stat="identity") + coord_cartesian(xlim=c(0,55), ylim=c(3.95,5.2)) +
+	geom_text(data=visRest, aes(x=RestName, y=RestRanking, label=Label),
+              angle=60, hjust=0, vjust=0, size=2) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(),
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(), 
+          axis.text.y=element_blank()) +
+	ylab("Restaurant Ranking")+xlab("")
+```
+
+In this visualization, the bar colors are used for better distinction only, and the bars with scores within `0.20` bands are colored the same. Also note that the bars do not start from 0, making the differences between restaurants more evident.
+
+One may discover a problem here. Different restaurants (with different restaurant IDs) may have the same names. This usually happens when the restaurant is a chain restaurant, and its different branches might have different restaurant IDs. Further, it is unlikely for one to fly to another city just for tasting mongolian beef or egg roll. So in order for the restaurant ranking to be useful, it should incorporate constrained ranking. For example, if the person who wants to taste mongolian beef, egg roll, fried rice, and hot and sour soup as mentioned above lives in Phoenix, AZ, he or she might just want to know the restaurant ranking in Phoenix. Thus the visualization should be modified to rank restaurants only in Phoenix, AZ, as follows.
+
+```{r,echo=FALSE}
+visRest<-RestRankDF[RestRankDF$Cities=='Phoenix'&RestRankDF$States=='AZ',]
+visRest<-visRest[1:50,]
+visRest$Label<-paste(round(visRest$RestRanking,2),"-",visRest$RestName)
+visRest$RestName<-paste(visRest$RestName,1:50)
+visRest$RestName<-factor(visRest$RestName,levels=visRest$RestName)
+visRest$Fillcolor<-floor(visRest$RestRanking*5)
+ggplot(data=visRest,aes(x=RestName, y=RestRanking, fill=factor(Fillcolor), width=0.5)) +
+    geom_bar(stat="identity") + coord_cartesian(xlim=c(0,56), ylim=c(2.9,5.3)) +
+	geom_text(data=visRest, aes(x=RestName, y=RestRanking, label=Label),
+              angle=60, hjust=0, vjust=0, size=2) +
+	theme(panel.background=element_blank(), panel.grid.major=element_blank(),
+          panel.grid.minor=element_blank(), legend.position="none", 
+          axis.ticks=element_blank(), axis.text.x=element_blank(), 
+          axis.text.y=element_blank()) +
+	ylab("Restaurant Ranking in Phoenix")+xlab("")
+```
+
+From the visualization above, this person should not go to Simi's Cafe, but to The Wok Express to enjoy the lunch. Of course, this constraint can be other things, like zip code, open business time, and so on. But incorporating constrained ranking makes the ranking more useful.
+
+### Task 6: Hygiene Prediction
+
+Aside from popular dishes one want to try in a new cuisine and the average rating ranking of the restaurants for the chosen dishes, there is another important issue one needs to consider before action. It is the hygiene status of a restaurant. People might need consider the restaurant hygiene status in their dining decisions, and we should be able to offer such information to diners.
+
+In this task, we are going to predict whether a set of restaurants will pass the public health inspection tests given the corresponding Yelp text reviews along with their additional information of zipcodes, cuisines, number of reviews, and restaurant-level ratings. The dataset used in this task is different from the dataset in the previous five tasks, and it is composed of a training subset containing 546 restaurants used for training our classifier, in addition to a testing subset of 12753 restaurants used for evaluating the performance of the classifier.
+
+I use Python and Scikit-Learn to do the prediction. Text preprocessing for the reviews is done by using the Scikit-Learn class TfidfVectorizer. Standard stopwords and corpus specific stopwords are removed (`stop_words='english'`, `max_df=0.5` in the class initialization), no stemming, and all other options are kept as the default except for `ngram_range`, for which I have tried unigrams, bigrams, and combined unigrams and bigrams. There is no extra preprocessing of the reviews after reading them in Python.
+
+For the additional information of the zipcodes, cuisines, number of reviews, and ratings of the restautants, I treat them differently. After reading them in Python (we need extract the corresponding information to different variables), I don't do any more preprossing to the number of reviews and ratings (of course I need convert them to integers and float numbers), but further use the Scikit-Learn class TfidfVectorizer to process the zipcodes and cuisines by treating them as text documents. The options used in those TfidfVectorizer class initializations are `binary=True`, `norm=None`, `use_idf=False`, `smooth_idf=False` (i.e., we are only interested in occurrence or not for each token), along with appropriate specification of the option `token_pattern` to generate the tokens specifying zipcodes and cuisines. All other options in those class initializations are kept as default. What's more, for the zipcodes, I extract the first four digits and discard the last one, before tokenizing them. I think this way may enable more genelizability and capture the geographical proximity. For the cuisines, because every restaurant has the category `Restaurants`, it is then removed except for those restaurants with this category only. Thus the category `Restaurants` represents missing data for the corresponding restaurants.
+
+Then I transform the reviews, zipcodes, and cuisines into document-term matrix. In this way, I have sucessfully treated zipcodes and cuisines as binary dummy variables, and transform the review texts to TfIdf weights of the terms extracted. Then I combine them with the number of reviews and ratings of the restaurants. I further apply LDA topic model to reviews and cuisines separately to get their topic distributions for their corresponding restaurants. This way the reviews and cuisines are represented as probabilities of falling into the topics.
+
+The data is then splitted into a training set and a test set of ratio 4:1 for our training and cross validation.
+
+I have tried many learning algorithms, including SVM with RBF kernel and Random Forest.
+
+In my first trial of the prediction, I tried unigram text representation with random forest algorithm. The F1 score got is `0.515854`. For bigram representation, it becomes `0.505495`, which is worse. Then I combine unigrams and bigrams together, the F1 score becomes `0.559140`. (Note: for better comparison, I set `max_features=20000` in all those three methods to make the number of features used to be similar.)
+
+Why do bigrams perform worse than unigrams in our case? It is because a bigram is more distinctive than a unigram, making it less generalizable. For reviews with a lot of bigrams which are not much more informative than their corresponding unigrams, a bigram model will tend to fail. In our case, if I do not limit the maximum features that can be formed, the unigram model will have a little more than `20000` features, but the bigram model will have over `250000` features, more than twelve times that of the unigram model. Then look at the 66th review which the bigram model misspecifies as positive (non-hygiene) but the unigram model correctly specifies it as negative (hygiene), we can find a lot of such bigrams, which are not much more informative than their corresponding unigrams. For example, 'medium pizza' in this review may not happen that many as 'pizza', so the genelizability is worse. However, the information given by 'medium pizza' and 'pizza' for our purpose should be the same. I don't think having 'medium pizza' will have a better chance to be hygiene or not than 'pizza'. So we do not need all of the frequent bigrams, we only need informative bigrams, those bigrams more informative than unigrams alone. By losing some genelizability, we should gain more information.
+
+Combining unigrams and bigrams together has a better performance than unigrams. Why? Because sometimes bigrams are more informative than unigrams, even they are more distinctive. For reviews with a lot of bigrams which are more informative than their corresponding unigrams, a unigram model will tend to fail. Look at the 60th review which the unigram model misspecifies as positive (non-hygiene) but the unigram and bigram combined model correctly specifies it as negative (hygiene), we can see many phrases like 'bean sprouts', 'fish cakes', 'dried fruit'. They are more informative than unigrams alone. This review also contains a lot of unigrams, whose corresponding bigrams are not much more informative, like 'fried', 'cheap','chopsticks'.
+
+It seems that the combined unigram and bigram model is more fit for our review data. So I will use it.
+
+Then I apply SVM with RBF kernel and Random Forest to the combined unigram and bigram model. F1 score got for SVM with RBF kernel is `0.262295`, while it is `0.559140` for Random Forest. Why are they so drastically different? SVM with RBF kernel tends to fit sphere shaped data, but Random Forest can split the data region to any shape. As you know, our reviews are transformed to TfIdf weights of the tokens in a high dimensional data space, the zipcodes and cuisines are represented as binary dummy variables, number of reviews and ratings are numbers already, and the features generated by LDA topic models are represented as probabilities. All of them together exist in a very high dimensional space. But are the points corresponding to the restaurants with the same hygiene/non-hygiene status clustered like spheres or ellipses? If yes, SVM with RBF kernel will perform better. From the result, we can see that it should not be the case. So I choose Random Forest to proceed. (This issue is more abstract, and you can not see it straightforward from looking at the reviews and the additional information directly.)
+
+Afterwards, I have also tried AdaBoost and Extra Trees classifiers. But finally I choose Random Forest based on the F1 scores got.
+
+To improve prediction, I figure out preparing a tuned vocabulary consisting of high prediction words and phrases, such as dish name, cuisine name, restaurant name, and relevant words like "dirty", "greasy". This vocabulary is generated by ToPMine and SegPhrase (unigrams are added manually, as they only generate quality phrases consisting of two or more grams), as what I have done in task 3 to generate the dish names. (The seed phrases for SegPhrase is got by manually annotating the auto generated phrases from SegPhrase.) Furthermore, during the classifier training process, I periodically add terms discovered in failure analysis to this tuned vocabulary to improve the prediction (duplications of phrases in this vocabulary are removed when reading this vocabulary into the Python program). This tuned vocabulary is then applied to the review data (also by using the Scikit-Learn class TfidfVectorizer) to generate more informative features. In this case, the review texts are transformed to the TfIdf weights of the terms we specify. Then a LDA topic model is again applied to these more informative features.
+
+Now I have many predictors, including reviews, zipcodes, cuisines, number of reviews, ratings, the tuned features got by using the tuned vocabulary, and the topics for the reviews, cuisines, and the tuned features. So I just begin a model selection process by trying dropping some of those features. Because there are a lot of features, I also utilize the feature importance output from Random Forest to select the features.
+
+In the end, after many trials and cross validations, by using Python and Scikit-Learn, I get a Random Forest model with text represented as combined unigrams and bigrams; with stopword removed, without stemming; with features including reviews, zipcodes, cuisines, the tuned features got by using the tuned vocabulary, and the topics for the reviews and cuisines; with further feature reduction by the mean of the feature importances calculated by Random forest. This model performs relatively good, and ends up with F1 score `0.566524506885` on the leaderboard.
+
+## Highlights of my project
+
+### Usefulness of results
+
+The data mining results are extremely useful for people who are interested in exploring new cuisines or new dishes.
+
+For those people, they are very eager to know what new cuisines are there and what new dishes are tasty or popular. But they don't know where to start. One cannot just google "new cuisine" or "new dish", because google does not know what is new to you. But the data minig results from this capstone coursera course enables a possibility of providing a complete solution to this problem. One can start with an overview of the available cuisines, see the similarities between them, and even see them to form groups. Then the person can proceed to the cuisine he/she is interested in, find the dish names in the new cuisine, and even see the popularity ranking of those dish names with their ratings by people. Then the person can decide what dishes to try this time, and then get a corresponding restaurant recommendation tailored to his/her needs. The person can also get hygiene status information (either true status or predicted) for better decision, so he/she can avoid the dirty restaurants. Once the person decide what restaurant and what dishes to try, the rest is easy. It is not hard to provide him/her the necessary information, and the person can order the dishes from Grubhub or Seamless App, or by calling the restaurant. This whole solution is really a new business!
+
+Despite a complete solution, the data mining result from separate tasks may also be informative and educational. No matter you are just curious to know what cuisines are there in America without the desire to try some dishes, or just curious about what popular dishes are in other cuisines you have never touched, you can get educated in minutes. You can even know the relations between cuisines, how similar they are to each other, and how they can form groups according to their similarities. Even if you just want to know what people are talking about in the yelp reviews, you can know it right away. You can get to realize that in U.S. some cuisines are big and enjoyed by many people, and some cuisines are small and consumed by few people. This information may even be used for marketing purposes of some companies.
+
+Now I am going to highlight some useful results.
+
+From the task 1, we can see that the yelp restaurant reviews mainly talk about foods, drinks, services, and feelings, and the cuisines are not equal. Some cuisines are talked about often, while others are not. And we can get different granularities of the sample review contents by varying the number of topics in the topic modeling. For different groups of reviews, for example, reviews with high ratings and those with low ratings, their reviews do differ. Reviews with low ratings tend to have high frequent topic words like "cockroaches", "ick", "inexpensive", "bad", and "rude", and reviews with high ratings tend to have high frequent topic words from some restaurant names and dish names like "panda", "snoh", and "iron". Those reviews can possibly be mined to predict ratings. Hence, reviews do contain a lot of information and are waiting for you to discover more.
+
+From the task 2, we can see that some cuisines are related to each other while others are not. They even form groups. Cuisines of Gluten-Free, Chinese, Dim Sum, Asian Fusion, Japanese, Thai, and Vietnamese are similar to each other and form a group; Canadian (New) and Scandinavian cuisines are similar to each other; Middle Eastern and Kosher cuisines are similar to each other; Belgian and French are similar to each other; and many cuisines do not have big similarities between each other.
+
+From the task 3, we can see that we can get high quality dish names for a given cuisine from the top phrases got from TopMine and SegPhrase, possibly thousands of them. The final dish name list got for a given cuisine may be very useful for someone who wants to try a new cuisine but does not know beforehand the types of dishes that are available for that cuisine, if the dish name list is constrained to only hundreds, because either the top frequent phrase list from ToPMine with dish name topic or the top ranked phrases from SegPhrase can give you a very precise dish list, in which almost all phrases given are true dish names in the given cuisine. As you know, one does not need a list of 10000 dish names when trying a new cuisine at the first time. However, the short dish name list may not contain the dish you want to try. In this case, the list with 10000 true or false dish names might help. In this case, you may need to judge by oneself or google them to make sure if the dishes you want to try are true dish names in your chosen cuisine.
+
+The popularity dish ranking with ratings, either among reviews or restaurants, and the (constrained) restaurant ranking got in task 4 and 5 might be the most direct way to benefit diners in a new cuisine. Diners can see what dishes are popular in a new cuisine they have never touched before, along with their ratings, which makes their dining decisions so straightforward. They can then choose multiple dishes to try, and then get the restaurant recommendations. They can even constrain the recommendated restaurants to make their dining feasible and convenient. Although the information are valid only in America, who will use that information for dining in a foreign country?
+
+Hygiene status is very useful for people making dining decisions, because most people want to eat healthy. In New York City, restaurants are required by government to post their public health inspection test results on their door. Thus hygiene prediction is unnecessary in New York City. In other cities, such information may not be available, or is prohibited from being disclosed. In this case, hygiene prediction will be useful if it does not violate the privacy or the law. Because we are using a small training set to predict in a large dataset, the prediction result can be thought as satisfactory. At least diners will have some information, better than nothing.
+
+### Novelty of exploration
+
+DUring the data mining process, I have tried many methods. The most creative and effective method I use might be using a tuned vocabulary to predict hygiene status. This vocabulary consists of high prediction words and phrases, such as dish name, cuisine name, restaurant name, and relevant words like "dirty", "greasy". Most of this vocabulary is generated by ToPMine and SegPhrase (unigrams are added manually, as they only generate quality phrases consisting of two or more grams), as what I have done in task 3 to generate the dish names. (The seed phrases for SegPhrase is got by manually annotating the auto generated phrases from SegPhrase.) Furthermore, during the classifier training process, I periodically add terms discovered in failure analysis to this tuned vocabulary to improve the prediction (duplications of phrases in this vocabulary are removed when reading this vocabulary into the program). This tuned vocabulary is then applied to the review data to generate more informative features. By adding these features, the F1 score improves by about 0.005. My final F1 score on the leaderboard, `0.566524506885`, may benefit from this innovative approach. However, due to time limit, I did not input too many phrases as seeds, otherwise the improvement might be greater.
+
+In the task 4 and 5, to get the average review ratings among restaurants for the dishes and the restaurant ranking scores based on their average review ratings among their reviews mentioning the dish (or based on the average of those average review ratings if multiple dishes are chosen), a restaurant-dish matrix is constructed to facilitate the process. This approach is also creative and effective.
+
+In the task 1, I write a R program to convert the LDA topic modeling output files to gml files, and use the software Gephi to do the visualizations. I don't see many people do this. This method is very effective, and generate many beautiful and informative visualizations.
+
+In the tokenization of the zipcodes during the hygiene prediction task, I only use the first four digits and discard the last one. It is a creative approach, and I think this way may enable more genelizability and capture the geographical proximity.
+
+To convert the four-digit zipcodes and cuisine names to binary dummay variables, I creatively accomplished it by treating them as text data and tokenizing them by TfidfVectorizer class initializations with options `binary=True`, `norm=None`, `use_idf=False`, `smooth_idf=False` (i.e., we are only interested in occurrence or not for each token), along with appropriate specification of the option `token_pattern`. This way simplifies the coding and make the result more compatible with the features generated from reviews.
+
+Applying topic models on reviews and cuisines for more informative features in the hygiene prediction might also be creative and effective. This approach improves the F1 score by 0.005. However, I see some people in this course use it.
+
+Because adopting topic models requires limiting the maximal number of n-grams to be extracted, I have also tried tokenizing the reviews separately from the tokenization used for the topic model. This approach does not turn out to be effective, so I do not include it in the task 6 section in this report. But it can be thought as a creative method.
+
+In the cuisine clustering, I have tried the spectral clustering and the affinity propagation clustering algorithms instead of the commonly used K-means algorithm. I think they are unlikely to be tried by another person, and they are effective in producing the cuisine clustering result.
+
+Using feature importance output from Random Forest to reduce the features used in Random Forest might not be a creative approach, but during my evaluation, I do not see people in this course using it to select features even many of them use Random Forest. I have also tried applying AdaBoost on the reduced features got by using the mean of the feature importances from Random Forest, but it turns out the Random Forest works better.
+
+The Extra Trees classifier is seldom talked about by people. I don't think many people have tried it, as what I have done.
+
+In the task 1, I don't think many people discover that the sampling in the given python program is biased. But I discover it and correct the biased sampling.
+
+In the task 3, to add some new annotated phrases to the training set for SegPhrase, I go to the following wiki pages: <https://en.wikipedia.org/wiki/List_of_Chinese_dishes>, <https://en.wikipedia.org/wiki/List_of_Chinese_desserts>, <https://en.wikipedia.org/wiki/List_of_Chinese_soups>, and add all the Chinese dishes listed in them with positive labels. This might be thought as creative.
+
+In the task 2, I have tried the approach to compute similarity matrix by first computing the similarities between individual reviews and then aggregating those similarities values via the average link. This approach is mentioned partly in the task 2 instruction (it does not mention an aggregation algorithm), but I don't see anybody use it.
+
+As for adaptation of some existing tool in some way, e.g., parameter variation, there are numerous such examples, and I don't want to enumerate them here. For example, parameter variations used in LDA topic modeling in data exploration, ToPMine in dish recognition and TfidfVectorizer class initiations in hygiene prediction.
+
+### Contribution of new knowledge
+
+This capstone coursera course turns out to be fruitful for me, and I have learned a lot.
+
+The first thing I learn is when I try to correct the biased sampling in the given python program "py27_processYelpRestaurants.py". This program first get the restaurant reviews for each category, combine the restaurants from different categories, and then does the sampling from this combined pool. Initially I just want to get all the restaurant reviews directly and then sample from this pool. But it turns out to be out of memory. I am surprised to see the memory is enough if I follow the way how the given python program do the sampling. So I just use cities instead of categories to form the sampling pool, and then get an unbiased yelp restaurant review sample. It seems that python cannot allocate a large list, but is able to allocate many small lists, even if the size of the large list equal to the size of many small lists. This programming trick can be applied in other circumstances.
+
+In doing the topic model visualization, there is a decision to regard the same words in different topics the same or not. By trying both ways, I find that the visualization regarding the same words in different topics the same will make the visualization messy, and the shared words are mostly background words. Thus it is unworthy to show the links, and the visualization regarding the same words in different topics different is better.
+
+I have gained many insights in doing task 2. The approach I start with for this task does not use the LDA topic modeling, nor the IDf weighting, and it just directly applies cosine similarity on the feature vectors of the cuisine text representations, with unigrams as the cuisine text representation. After adding IDF weighting, we can see from many changes in the visualization which shows that using IDF weighting can lessen the effect from popular words or phrases, particularly in general cuisine categories like Diners, Specialty Food, Vegetarian, and Cheesesteaks where popular words might occur more likely. After adding LDA, the cuisine map is greatly different from the previous one, and it is surprised to see some cuisines without obvious relation have high similarity. So I understand that the similarity might depend on the perspective with which you look at the the relevant cuisines. Using aggregation sounds good, but after trying, we can see the resulting similarity measure is not a valid one, not mentioning a good measure.
+
+In task 3, I have learned that dish name mining is just a paraphrase of mining top phrases with topic in dish names, so it is basically what ToPMine is trying to accomplish. Thus the dish name mining problem is a problem already solved by ToPMine. There may be a better algorithm for solving this problem, but we may not be able to figure it out in such a short time during this capstone coursera course.
+
+For Segphrase, an algorithm solely for quality phrase mining, not for top phrases mining in a specific topic, it is interesting to see that it can be used to mine high quality dish names as long as dish name label list are fed as the training set. So it appears that the popularity of the words used in dish names and the composition rules for forming dish names from individual words might be different from those for non-dish names, and by imposing conformity of concordance and informativeness between the training phrases and the extracted phrases we can expand our list of dish names. I have also tried SegPhrase on other kind of phrases when I do hygiene prediction, not just dish names, and it turns out to be very useful.
+
+When I play around with the yelp review data, I discover that cuisines are actually blended with each other. No cuisine is so pure, and every cuisine seems to be mixed with elements from other cuisines. Thus it is very natural to see words from many cuisines are mixed together in a generated topic. And even if you increase the number of topics, words from different cuisines will still be mixed together.
+
+I have also learned a lot from the hygiene prediction competition. Initially I use Random Forest with feature reduction by the mean of the feature importances, but when I incorporate topic model into the features, the F1 score improves by 0.005. Then further I incorporate the features generated using tuned vocabulary, the F1 score improves by another 0.005. Then when I reduce the number of topics used for reviews from 100 to 50, the F1 score improves by 0.003. The most surprising thing is, when I remove the number of reviews and the ratings (only two variables), the F1 score improves by another 0.005. Now I have learned that, even two variables can make a big difference for a training algorithm with about 350 variables. It seems that a classification or a regression problem can be actually regarded as an abstraction and condensation from predictors to the outcome. The characteristics of the predictors different from the outcome should be stripped away, and the characteristics of the predictors similar to the outcome should be condensed. It seems that the feature selection is a tradeoff between informativeness and number of features. More feature with less information leads to worse performance, while less feature with more information lead to better performance. However, sometimes more features can be offset by their even more informativeness, and less features can be accompanied with much less informativeness. Thus feature selection is an art, not easy to do. Automatic feature selection cannot be relied on, as it turns out to be less effective many times (automatic feature selection has never detected the number of reviews and the ratings to be removed, but if you remove them manually, the performance increases dramatically). For small sample training, bootstrap may be helpful (I have tried it, and it improves the F1 score by 0.002). Searching for more features is helpful in random forest (it improves the F1 score by 0.013), reviews are very informative (it improves the F1 score by 0.019). Reviews, cuisines, and locations are predictive, but the number of reviews and the ratings are not, which may sound strange, but it is the case. Dish names, and ingredients highly related to cuisines are also predictive, e.g. tofu, pork, noodle. FOur-digit Zipcodes are highly predictive, but only one is useful (9819). Review and cuisine topics do not capture all information needed, and you have to include the reviews and cuisines into the model too (increasing the number of topics does not help, and it will lead to worse performance). Phrases with hygiene hint and those with non-hygiene hint are mixed together in the same reviews, so even if you read the reviews, you cannot predict the hygiene status sometimes.
+
+## Discussion
+
+To make my data mining results really useful to people, we need build a practically useful system to help people make dining decisions. This system should be used to get cuisine map and clustering, dish name mining result, hygiene status reporting, and ranking of popularity and ratings. However, for hygiene prediction, I don't think it is necessary if we can cooperate with government or rely on user's report to get the true hygiene status. In the New York City, all restaurants are required to post their public health inspection test result on their door, so we can basically develop an cellphone App for diners to report their status, which can then be used by other diners for dining decisions. We can also consider cooperating with government and add the hygiene status information to our website or cell phone App or some other applications to benefit people. If disclosing hygiene status of the restaurants violates the privacy or the law, even its prediction may not be valid.

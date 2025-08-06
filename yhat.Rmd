@@ -1,0 +1,52 @@
+---
+title: "Deploying Prediction Algorithms to the Web With yhat"
+author: "Shuai Wang"
+date: "Saturday, May 30, 2015"
+output: pdf_document
+---
+
+yhat is a web service that allows you to deploy things like R functions and prediction algorithms built in R onto the web so they can be accessed via an API.
+
+## Back End: Deploy R onto the yhat Platform
+
+First write and test your prediction R function (or whatever functions you want to deploy. This function must take a data frame as input, and a data frame as output.), then upload your function to yhat. It's made particularly simple by the `yhatr` package. You need write three functions: model.require(), model.transform(), and model.predict().
+
+model.require() loads all your dependencies, like calls to library. In our prediction function, we use rdist.earth() in `fields` package to calculate distances on a sphere, so we need load this package. If you don't have any dependencies for your prediction function, you actually don't need to define the model.require function. It's optional.
+
+`model.require <- function () {library(fields)}`
+
+model.transform() takes your input data frame as an argument, and it is needed if you need to transform the data in any specific way before you feed it into your prediction model. If you don't need to transform the data, you just return the input.
+
+`model.transform <- function (df) {df}`
+
+model.predict() does your prediction. Since we already wrote the function (called pollutant()) that does the prediction, we just need call it.
+
+`model.predict <- function (df) {pollutant(df)}`
+
+To deploy it to yhat, you need create an account at yhat (https://www.yhathq.com/) and get an API key, which will uniquely identify you to the system. Then use the following command to deploy(your username in yhat website is actually your email address):
+
+`yhat.config <- c(username="<username>",apikey="<API key>",env="http://sandbox.yhathq.com")`  
+`yhat.deploy("pollutant") #give a name for your model`
+
+You can follow documentation on the website if you want and it has all this information.
+
+## Front End: Access the Function Deployed
+
+We are going to talk about just three very simple ways that you can access your algorithm, which has been uploaded to the yhat server. It is not about how to build a web site, or how to build a JavaScript interface, or use the REST API to build a web front and that can later be translated into a mobile app or something like that, as what a web programmer or a front end developer would do. We just talk about the basic interface into your function that you've just uploaded to yhat.
+
+The first simple way that you can run your model is just in the yhat website itself. Login into your account, click your model, click `Documentation`, you will see the Post URL of the REST API that you can use to access it from another type of service. Click on the edit symbol next to `I/O`, and you can type in some JSON code there (it is a fairly straight forward format consisting of key-value pairs, e.g. `{"lon":-76.61,"lat":39.28,"radius":50}`). Click the save symbol, and your model will be run on your input. The output is also in JSON format.
+
+The second approach is just to access the API from within R itself. This way you can distribute a very light weight function that provides an interface into the code and then the code itself can run on a server with all the data that's necessary, without distributing large data sets to every single person who wanted to run your code. Use the following commands (output is not in JSON).
+
+`library(yhatr)`  
+`df <- data.frame(lat=39.28,lon=-76.61,radius=60) #create input data`  
+`yhat.config<-c(username="<username>",apikey="<API key>",env="http://sandbox.yhathq.com")`  
+`yhat.predict("pollutant",df) #get the prediction using your model name and input data`
+
+The third way to access the yhat API just uses curl from the command line, but you can actually use curl to send information to the website, and it will send you something back in JSON, and this is a relatively primitive way to do things, but it's something that can be embedded in a much larger script written in a more appropriate scripting language, like perl or python type of script.
+
+You can just call curl from the command line if you have it installed. Give it the POST argument, tell it JSON is coming this way, then your user information, input data in JSON format, and the Post URL for your REST API. It is one long command line, and you will get output in JSON right away.
+
+`curl -X POST -H "Content-type: application/json" --user <username>:<API key> --data '{"lon":-76.61,"lat":39.28,"radius":50}' <the Post URL for your REST API>`
+
+There are many other ways that you could access the API that yhat provides. We are not going to talk about them here. For example the web front end would be the most obvious way. There are a lot of examples on the yhat website where there are web apps that you can develop using the prediction algorithms deployed on their back end. So I encourage you to take a look at their documentation, take a look at the examples that they've got there, and to see what you can deploy, and what would be interesting to run.

@@ -1,0 +1,283 @@
+---
+title: "Cuisine Clustering and Map Construction"
+author: "Shuai Wang"
+date: "Sunday, September 20, 2015"
+output: pdf_document
+---
+
+## Task 2.1: Visualization of the Cuisine Map
+
+In this task, I am required to use all the reviews of restaurants of each cuisine to represent that cuisine, and compute the similarity of cuisines based on the similarity of their corresponding text representations. Actually they are already done in the given python program `py27_processYelpRestaurants.py`, but this program computes the similarity of cuisines using cosine similarity on the topic weights after applying LDA topic modeling. From the following task 2.2, we know the similarity computation asked here should be a simpler one than that. So I simply edited this python program by replacing the LDA topic modeling and similarity computation part (the part between the statements `corpus = matutils.Sparse2Corpus(X,  documents_columns=False)` and `cuisine_matrix.append(sim_vecs)`) with a simpler implementation. Instead of using LDA topic modeling, this implementation just directly applies cosine similarity on the feature vectors of the cuisine text representations. The following are the python codes used in this implementation:
+
+    product = X * X.transpose()  
+    cuisine_matrix = [] #similarity of topics  
+    for i in range(product.shape[0]):  
+        sim_vecs = []  
+        for j in range(product.shape[1]):  
+            norm_a = math.sqrt(product[(i,i)])  
+            norm_b = math.sqrt(product[(j,j)])  
+            denom = (float) (norm_a * norm_b)  
+            if denom < 0.0001:  
+                w_sum = 0  
+            else:  
+                w_sum = product[(i,j)]/(denom)  
+            sim_vecs.append(w_sum)  
+        cuisine_matrix.append(sim_vecs)
+
+What'more, in the first implementation, I did not want to use IDF (inverse document frequency) weighting. To do this, I simply changed the option `use_idf=True` to `use_idf=False` in the `TfidfVectorizer` class object construction for `vectorizer` in the python program `py27_processYelpRestaurants.py`. Just search for `use_idf=True` in this program, you will know where I have done it.
+
+Then I just ran the edited python program `py27_processYelpRestaurants.py`. First I ran it using `--cuisine` option three times to generate the reviews for 30 cuisine samples to the `categories` directory (if unlucky I did not get 30 samples, I would just need to run it one more time), then ran it using `--matrix` option to generate the cuisine similarity matrix using direct cosine similarity computation but without IDF weighting. The similarity matrix file generated was then renamed as `cuisine_sim_matrix_noIDF.csv` and the cuisine name text file was renamed as `cuisine_indices_noIDF.txt`.
+
+I used `R` to visualize the similarities of the 30 sampled cuisines. The `R` codes and the visualization result are displayed as the following:
+
+```{r}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_noIDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_noIDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+library(ggplot2)
+library(reshape2)
+library(scales)
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", 
+               "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+This visualization shows the similarity matrix, with every cell corresponding to the similarity between two cuisines. The color density of each cell (not what kind of color) reflects the similarity, with a higher density for a higher similarity. Different colors are used per six columns for better distinction, and they do not carry any additional information (later on I will use this color information to distinguish between clusters when clustering is incorporated in the cuisine map).
+
+I think the visualization describe the cuisine similaries pretty well. It shows that Chinese cuisine is pretty much similar to cuisines like Vietnamese, Specialty Food, Thai, Vegetarian, Japanese, Asian Fusion, Dim Sum, and Gluten-Free. From my personal experience (I am a Chinese), I know cuisines in Chinese, Vietnamese, Thai, Japanese, Asian Fusion, and Dim Sum are pretty close. Especially, Dim Sum is just one kind of Chinese cuisine. It is interesting for me to find Chinese cuisine is similar to Specialty Food, Vegetarian, and Gluten-Free. I did not realize it.
+
+The cuisine map also shows that Kosher is similar to Middle Eastern and Vegetarian, Japanese is similar to Specialty Food, Asian Fusion, Dim Sum, Chinese, and Gluten-Free, Vegetarian is similar to Diners, Specialty Food, Tex-Mex, Thai, Middle Eastern, Pakistan, and Gluten-Free, Belgian is similar to French, Thai is similar to Vietnamese, Specialty Food, Vegetarian, Japanese, Asian Fusion, Dim Sum, Chinese, and Gluten-Free. Most of them make a lot of sense.
+
+## Task 2.2: Improving the Cuisine Map
+
+### Improve the cuisine map by varying the text representation
+
+One of the ways to improve the cuisine map is to vary the text representation, e.g., improving the weighting of terms, or applying topic models, or both. Here I tried to improve the cuisine map by using IDF weighting. So I simply changed `use_idf=False` back to `use_idf=True` in my edited python program used in task 2.1, and ran it using option `--matrix` to get the cuisine similarity matrix (the reviews for the sampled cuisine are already obtained in task 2.1). Then I used the same visualization method as in task 2.1 to get the visualization in this case.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_IDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_IDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+Now this visualization pretty much shows the same similarity relation as in the previous visualizaiton without IDF weighting. However, many cells with low color density become less dense in colors, especially for cells related to Diners, Specialty Food, Vegetarian, and Cheesesteaks. Those cells with high color density almost have no changes. It seems that many similarities in the case without IDF weighting come from popular words or phrases shared by the corresponding cuisines. After taking account of the popularity of the words or phrases used, the similarites got are no longer greatly impacted by the high frequency of popular words or phrases. One can also suspect that popular words or phrases might occur more likely in general cuisine categories like what we have discovered here: Diners, Specialty Food, Vegetarian, and Cheesesteaks.
+
+Next I tried to further improve the cuisine map by applying LDA topic model in addition to using IDF weighting. Actually it is what is done in the original given python program `py27_processYelpRestaurants.py`. So I just ran it using option `--matrix` to get the cuisine similarity matrix. Then I used the same visualization method as in task 2.1 to get the visualization in this case.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_LDA.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_LDA.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+The cuisine map changes dramatically from the previous two. Many cells with low density now become much densier, and some cells with high density now become less dense. Take a look at Chinese cuisine again. It is highly similar to Vietnamese, Diners, Specialty Food, French, Vegetarian, Japanese, Asian Fusion, Dim Sum, and Gluten-Free. It is surprised to see Chinese is similar to Diners and French. Maybe it is true, but in what sense? It depends on the perspective with which you look at the problem, I think.
+
+There are many other new and high similarities emerged, for example, the similarity between Asian Fusion and Canadian (New), and the similarities between Vegetarian and Vietnamese, French, Kosher. And it also shows that Belguim is not similar to anything else. I don't have enough knowledge to decide if they make any sense, but I think probably they are much like the relations between Chinese and Diners / French. As we know, the similarties in this case are calculated using cosine similarity on the topic weights for all the topics generated from the LDA topic modeling, so the similarities reflect the similarities when considering all the topics generated as a whole. But those similarities may not be what we want. They can tell us some two cuisines are similar, but we need to know in what sense they are similar, and this perspective should not change from one pair of cuisines to another.
+
+Therefore, to further improve the cuisine map, we need calculate the similarities based on the topic or topics we choose. This topic choice should be based on our purpose of constructing the cuisine map. Therefore, we need thoroughly analyze the results got from topic modeling, choose the topics we want, and then construct the cuisine map based on our choice. I am running out of time, so I won't go further from here at this point. But I may investigate it in the future.
+
+### Improve the cuisine map by varying the similarity function
+
+The previous cuisine maps are got by concatenating all reviews before computing the similarities. Now I am going to vary this approach by first computing the similarities between individual reviews and then aggregating those similarities values. I will choose the average link as the aggregation algorithm, i.e., averaging the similarities between reviews in two cuisines.
+
+This approach will be implemented with IDF weighting but without topic modeling. Why? From our analysis above, we can see that using IDF weighting is better than not using it, because it can lessen the effect from popular words or phrases, thus we will keep it in our exploration. But we don't want to use topic modeling here, because it is worse than the version without it, unless we choose the topic or topics we are interested in.
+
+Therefore I need further edit the python program used in the first part of task 2.2 for the version with IDF weighting but without LDA topic modeling to implement the approach with similarity aggregation. There are many changes made, and it is lengthy to list the python codes here. The basic idea is to replace the statement `text.append(f.read().replace("\n", " "))` by `text.append(f.readlines())` in the python program, so the reviews read in are not concatenated according to their cuisines (this statement is not edited in the previous editions, so you can check where it is by searching the statement in the python program `py27_processYelpRestaurants.py`). But I need some way to track what cuisine each review belongs to. The codes in the original python program `py27_processYelpRestaurants.py` used to calculate the similarities can be reused, but I need write some new codes to average them for each pair of cuisines. What's more, there are more than 940,000 reviews in total for the sampled 30 cuisines, and it may take years to get it done. So I need further sample reviews from each cuisine before calculating the similarities between individual reviews. The smallest number of reviews among all 30 sampled cuisines is 334, so I sampled 334 reviews from each cuisine, and used 10,020 reviews in my similarity computation.
+
+After getting the similarity matrix, I followed the same procedure as before for the visualization.
+
+```{r,echo=FALSE}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_aggreg.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_aggreg.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# draw similarity matrix
+resolut <- 2
+numclus <- 5
+sim_df <- melt(sim_matrix)
+sim_df$similarity <- sim_df$value + resolut*rep((1:numclus-1),each=30/numclus)
+gradientends <- range(sim_df$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue", "white", "orange", "white", "purple")
+ggplot(sim_df, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = similarity), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none", axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=45, hjust=1))
+```
+
+This visualization is greatly different than the previous ones. We have much more cells with higher density, and the similarity matrix is not even symmetric. The reason for the non-symmetry is due to the normalization step after similarity calculation. We normalize the similarities so that the similarity of a cuisine with itself is one. But the average of the similarities between reviews from the same cuisine is not necessarily one. If one follows each row or column, one may find that the density patterns got for the same cuisine are different. It is also due to the normalization step. What about removing the normalization step? I think it is difficult to accept the idea, because the similarity of one cuisine with itself should be one, not some number between zero and one.
+
+What about using single link instead of average link for the aggregation? I don't think it is a good option either. Single link aggregation uses the similarity of the closest pair of reviews as the similarity of the two cuisines under consideration, so the similarity of one cuisine with itself will be one. But single link aggregation tends to produce loose clusters, i.e. the similarities got will be high in general, thus it becomes hard to distinguish between those similarities. It is also sensitive to ourliers, so the performance is unstable. I don't think it is appropriate for our need here.
+
+Therefore, among the three improvements done so far, the version with IDF weighting but without topic modeling is the best.
+
+## Task 2.3: Incorporating Clustering in Cuisine Map
+
+From the analysis above, I am going to use the similarity result with IDF weighting but without topic modeling from task 2.2 to do clustering. For this purpose, I wrote a python program to utilize the Scikit-Learn Python toolkit. The module `sklearn.cluster` from the Scikit-Learn provides many kinds of clustering algorithms, and I choose `SpectralClustering` and `AffinityPropagation`, because they can take similarity matrices as input, which is required for this task. `Kmeans` is not suitable for this task, as it can only take feature vectors as input.
+
+First let us try out the `SpectralClustering` clustering algorithm. Implementing it is easy, first use the following python code at the beginning:
+
+    from sklearn.cluster import SpectralClustering
+
+Then I wrote some code to read in the similarity matrix. After that, the following codes are used for the clustering. They simply construct the class `SpectralClustering`, fit the clustering algorithm, and then predict the clustering labels, where `N_CLUSTER` was assigned the number of clusters one wants to use, and `sim_matrix` was assigned the read-in similarity matrix.
+
+    clustering = SpectralClustering(n_clusters=N_CLUSTER,
+        affinity='precomputed', eigen_solver='arpack')
+    clustering.fit(sim_matrix)
+    clusters = clustering.fit_predict(sim_matrix)
+
+After getting the clustering labels in `clusters`, I just need to write it out to a txt file. This txt file is used in combination with the similarity matrix got before for visualization.
+
+In the visualization, I grouped the cuisines by clusters for both row and column, and colored different cluster columns differently. The color density still reflects the similarity, with higher density for bigger similarity. I used the similar `R` codes as what I used before in visualizations, but I need further to incorporate the clustering information into the visualization. The following are the `R` program used and its result:
+
+```{r}
+# read the relevant files
+sim_matrix <- read.csv("cuisine_sim_matrix_IDF.csv", header=F)
+sim_matrix <- as.matrix(sim_matrix)
+cuisines <- readLines("cuisine_indices_IDF.txt", warn=F)
+dimnames(sim_matrix) <- list(cuisines, cuisines)
+# incorporate the clustering result
+cluslabel <- read.table("Spec_clustering_IDF_7.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink")
+	#,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+In the above visualization, I used 7 clusters. Cuisines of Gluten-Free, Chinese, Dim Sum, Asian Fusion, Japanese, Thai, and Vietnamese are clustered together, which is what I have experienced in my life except Gluten-Free; Specialty Food alone is in one cluster, which makes sense becase Specialty Food is a general cuisine category and is similar to many cuisines; Vegetarian alone is in one cluster, which makes sense too due to the same reason as Specialty Food; Canadian (New) and Scandinavian are in one cluster, which I do not have any experience to judge if it is true; Middle Eastern and Kosher are in one cluster, which makes sense to me; Belgian and French are in one cluster, which makes sense to me because they are geographically close to each other; and everything else are in the rest cluster, which makes sense to me too, because they basically have no much relation to each other. This result also conforms to what we observed before from the visualization of the similarity matrix when using IDF weighting but without topic modeling.
+
+Now let us try using 9 clusters and see what happens. To change number of clusters, you just need change the number of clusters in the corresponding python program, and in the above `R` program use different clustering result file and specify correct colors to use for the chosen number of clusters.
+
+```{r,echo=FALSE}
+# incorporate the clustering result
+cluslabel <- read.table("Spec_clustering_IDF_9.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink"
+    ,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+So you can see that Vegetarian, Pakistani, Gluten-Free are clustered together; Diners, Tex-Mex, Arts & Entertainment, Local Flavor are clustered together; Vietnamese, Thai, and Chinese are clustered together; Japanese, Asian Fusion, and Dim Sum are clustered together; Specialty Food alone is in one cluster; Middle Eastern and Kosher are in one cluster; French and Belgium are in one cluster; Scandinavian and Canadian are in one cluster; and everything else is in one cluster. It looks similar to what we observed when using 7 clusters, but now Chinese and Dim Sum are in different clusters, which is unacceptable to me. Gluten-Free, Pakistan, and Vegetarian are clusted together, which seems weired to me too. So it seems that using too more clusters will lower the quality of the clustered cuisine map.
+
+Now let us try the `AffinityPropagation` clustering algorithm. This algorithm does not have number of clusters as its parameter, so I do not need to vary it to explore other choices. Implementation is similar to the `SpectralClustering` clustering algorithm, and the python code is the same except using the class `AffinityPropagation` instead of the class `SpectralClustering` and use the following statement for constructing the class object:
+
+    clustering = AffinityPropagation(affinity='precomputed')
+
+Implementation of the visualization is also similar to the case when using the `SpectralClustering` clustering algorithm. Just use different clustering result file, and specify correct colors to use for 7 clusters, because this algorithm produced 7 clusters for our similarity matrix in this case.
+
+```{r,echo=FALSE}
+# incorporate the clustering result
+cluslabel <- read.table("AF_clustering_IDF.txt")
+clusorder <- order(cluslabel$V1)
+ordcluslab <- cluslabel$V1[clusorder]
+clusmatrix <- sim_matrix[clusorder, clusorder]
+clusdf <- melt(clusmatrix)
+## visualization for the clustered similarity matrix
+resolut <- 2
+numclus <- length(unique(ordcluslab))
+clusdf$rescaleoffset <- clusdf$value + resolut*ordcluslab
+gradientends <- range(clusdf$value) + rep((1:numclus-1)*resolut, each=2)
+colorends <- c("white", "red", "white", "green", "white", "blue"
+    ,"white", "orange","white","purple","white","brown","white","pink")
+    #,"white","yellow","white","black")
+ggplot(clusdf, aes(Var1, Var2)) + 
+  geom_tile(aes(fill = rescaleoffset), colour = "white") + 
+  scale_fill_gradientn(colours = colorends, values = rescale(gradientends)) + 
+  scale_x_discrete("", expand = c(0, 0)) + 
+  scale_y_discrete("", expand = c(0, 0)) + 
+  theme_grey(base_size = 9) + 
+  theme(legend.position = "none",
+        axis.ticks=element_blank(), 
+        axis.text.x=element_text(angle=30, hjust=1))
+```
+
+Now Vietnamese, Specialty Food, Meat Shops, Chocolatiers & Shops, Tex-Mex, Seafood Markets, Salvadoran are clustered together; French, Belgiun, Cheesesteaks are clustered together; Japanese, Asian Fusion, Dim Sum, Chinese, Gluten-Free are clustered together; Amusement Parks alone is in one cluster; Bistros, Champagne Bars, Scottish are clustered together; Canadian (New) and Scandinavian are clustered together; everything else is clustered together, including Thai, Middle Eastern, Vegetarian, Ice Cream & Frozen Yogurt, Kosher, Pakistan, which looks weired to me.
+
+Therefore, the best clustered cuisine map so far is the one using spectral clustering with 7 clusters.
